@@ -1,7 +1,7 @@
-## Interface: 120107
+## Interface: 120200
 ## Title: ClassicUI
 ## Author: millanzarreta
-## Version: 3.0.3
+## Version: 3.0.3+diag2
 ## IconTexture: Interface\Addons\ClassicUI\micon
 ## Notes: Restores the classic interface pre-Dragonflight
 ## Notes-esES: Restaura la interfaz clasica pre-Dragonflight

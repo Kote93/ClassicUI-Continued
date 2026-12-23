@@ -15,6 +15,29 @@ local AceDB = LibStub("AceDB-3.0")
 local AceDBOptions = LibStub("AceDBOptions-3.0")
 
 ClassicUI.frame = ClassicUI.frame or CreateFrame("Frame", "ClassicUIFrame")
+-- [diagnostics] Report Lua errors of individual blocks to chat without stopping the rest of the addon
+local CUI_ReportedBlocks = {}
+local function CUI_ReportError(blockName, err)
+	if (CUI_ReportedBlocks[blockName]) then
+		return
+	end
+	CUI_ReportedBlocks[blockName] = true
+	local errText = tostring(err)
+	errText = errText:gsub("|", "||")
+	local ver = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("ClassicUI", "Version"))
+		or (GetAddOnMetadata and GetAddOnMetadata("ClassicUI", "Version"))
+		or "3.0.3+diag2"
+	print("|cffff9900[ClassicUI " .. ver .. "]|r Ошибка в блоке «" .. blockName .. "»: " .. errText)
+	print("|cffff9900[ClassicUI " .. ver .. "]|r ClassicUI продолжит работу без этого блока. Пришлите это сообщение целиком ассистенту.")
+end
+
+local function CUI_PCallBlock(blockName, func, ...)
+	local ok, err = pcall(func, ...)
+	if (not ok) then
+		CUI_ReportError(blockName, err)
+	end
+	return ok
+end
 
 function ClassicUI:OnEvent(event, ...) -- functions created in "object:method"-style have an implicit first parameter of "self", which points to object
 	ClassicUI[event](ClassicUI, ...) -- route event parameters to ClassicUI:event methods
@@ -1001,11 +1024,11 @@ fclFrame:SetScript("OnEvent",function(self,event)
 		fclFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
 		if (delayFunc_MainFunction) then
 			delayFunc_MainFunction = false
-			ClassicUI:MainFunction()
+			CUI_PCallBlock("fclFrame → MainFunction (после боя)", ClassicUI.MainFunction, ClassicUI)
 		end
 		if (delayFunc_MF_PLAYER_ENTERING_WORLD) then
 			delayFunc_MF_PLAYER_ENTERING_WORLD = false
-			ClassicUI:MF_PLAYER_ENTERING_WORLD()
+			CUI_PCallBlock("fclFrame → MF_PLAYER_ENTERING_WORLD (после боя)", ClassicUI.MF_PLAYER_ENTERING_WORLD, ClassicUI)
 		end
 		if (delayFunc_SetStrataForMainFrames) then
 			delayFunc_SetStrataForMainFrames = false
@@ -1109,7 +1132,7 @@ function ClassicUI:OnInitialize()
 	-- Start ClassicUI Core
 	if (self.db.profile.enabled) then
 		self:Enable()
-		self:MainFunction(true)
+		CUI_PCallBlock("OnInitialize → MainFunction", self.MainFunction, self, true)
 		self:ExtraFramesFunc(true)
 		self:ExtraOptionsFunc()
 	else
@@ -1133,7 +1156,7 @@ function ClassicUI:RefreshConfig()
 	else
 		if (self.db.profile.enabled) then
 			self:Enable()
-			self:MainFunction()
+			CUI_PCallBlock("RefreshConfig → MainFunction", self.MainFunction, self)
 			self:ExtraOptionsFunc()
 			ReloadUI()
 		else
@@ -1152,7 +1175,7 @@ function ClassicUI:SlashCommand(str)
 		if (not ClassicUI:IsEnabled()) then
 			ClassicUI.db.profile.enabled = true
 			ClassicUI:Enable()
-			ClassicUI:MainFunction()
+			CUI_PCallBlock("SlashCommand → MainFunction", ClassicUI.MainFunction, ClassicUI)
 			ClassicUI:ExtraOptionsFunc()
 		end
 	elseif (cmd == "disable") or (cmd == "off") then
@@ -1970,7 +1993,7 @@ end
 function ClassicUI:EFF_PLAYER_ENTERING_WORLD()
 	-- [Minimap]
 	if (ClassicUI.db.profile.extraFrames.Minimap.enabled) then
-		ClassicUI:EnableOldMinimap()
+		CUI_PCallBlock("EnableOldMinimap (старая миникарта)", ClassicUI.EnableOldMinimap, ClassicUI)
 	end
 
 	-- [MinimapPlayerCoords]
@@ -3850,20 +3873,32 @@ function ClassicUI:MF_PLAYER_ENTERING_WORLD()
 	CUI_MainMenuBarRightEndCap:Init()
 
 	-- [SpellFlyout] Set the SpellFlyout and SpellFlyoutButtons layout
-	SpellFlyout.Background.End:SetAtlas(nil)
-	SpellFlyout.Background.End:SetSize(37, 22)
-	SpellFlyout.Background.End:SetTexCoord(0.01562500, 0.59375000, 0.74218750, 0.91406250)
-	SpellFlyout.Background.End:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton")
-	SpellFlyout.Background.HorizontalMiddle:SetAtlas(nil)
-	SpellFlyout.Background.HorizontalMiddle:SetSize(32, 37)
-	SpellFlyout.Background.HorizontalMiddle:SetTexCoord(0, 1, 0, 0.578125)
-	SpellFlyout.Background.HorizontalMiddle:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton-FlyoutMidLeft", true)
-	SpellFlyout.Background.VerticalMiddle:SetAtlas(nil)
-	SpellFlyout.Background.VerticalMiddle:SetSize(37, 32)
-	SpellFlyout.Background.VerticalMiddle:SetTexCoord(0, 0.578125, 0, 1)
-	SpellFlyout.Background.VerticalMiddle:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton-FlyoutMid", true, true)
-	SpellFlyout.Background.Start:Hide()
-	SpellFlyout.Background.Start:SetAlpha(0)
+	-- [diag2] Guard SpellFlyout.Background: Blizzard may create these regions later or drop them entirely
+	local CUI_SpellFlyoutBg = SpellFlyout.Background
+	if (CUI_SpellFlyoutBg) then
+		if (CUI_SpellFlyoutBg.End) then
+			CUI_SpellFlyoutBg.End:SetAtlas(nil)
+			CUI_SpellFlyoutBg.End:SetSize(37, 22)
+			CUI_SpellFlyoutBg.End:SetTexCoord(0.01562500, 0.59375000, 0.74218750, 0.91406250)
+			CUI_SpellFlyoutBg.End:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton")
+		end
+		if (CUI_SpellFlyoutBg.HorizontalMiddle) then
+			CUI_SpellFlyoutBg.HorizontalMiddle:SetAtlas(nil)
+			CUI_SpellFlyoutBg.HorizontalMiddle:SetSize(32, 37)
+			CUI_SpellFlyoutBg.HorizontalMiddle:SetTexCoord(0, 1, 0, 0.578125)
+			CUI_SpellFlyoutBg.HorizontalMiddle:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton-FlyoutMidLeft", true)
+		end
+		if (CUI_SpellFlyoutBg.VerticalMiddle) then
+			CUI_SpellFlyoutBg.VerticalMiddle:SetAtlas(nil)
+			CUI_SpellFlyoutBg.VerticalMiddle:SetSize(37, 32)
+			CUI_SpellFlyoutBg.VerticalMiddle:SetTexCoord(0, 0.578125, 0, 1)
+			CUI_SpellFlyoutBg.VerticalMiddle:SetTexture("Interface\\Buttons\\ActionBarFlyoutButton-FlyoutMid", true, true)
+		end
+		if (CUI_SpellFlyoutBg.Start) then
+			CUI_SpellFlyoutBg.Start:Hide()
+			CUI_SpellFlyoutBg.Start:SetAlpha(0)
+		end
+	end
 
 	hooksecurefunc(SpellFlyout, "UpdateLayout", function(self, flyoutButton)
 		if (#self.buttons == 0) then return end
@@ -7556,11 +7591,11 @@ function ClassicUI:PLAYER_ENTERING_WORLD()
 	ClassicUI.frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	if (ClassicUI.OnEvent_PEW_mf) then
 		ClassicUI.OnEvent_PEW_mf = false
-		ClassicUI:MF_PLAYER_ENTERING_WORLD()
+		CUI_PCallBlock("PLAYER_ENTERING_WORLD → MF_PLAYER_ENTERING_WORLD", ClassicUI.MF_PLAYER_ENTERING_WORLD, ClassicUI)
 	end
 	if (ClassicUI.OnEvent_PEW_eff) then
 		ClassicUI.OnEvent_PEW_eff = false
-		ClassicUI:EFF_PLAYER_ENTERING_WORLD()
+		CUI_PCallBlock("PLAYER_ENTERING_WORLD → EFF_PLAYER_ENTERING_WORLD", ClassicUI.EFF_PLAYER_ENTERING_WORLD, ClassicUI)
 	end
 end
 
@@ -9966,7 +10001,7 @@ function ClassicUI:MainFunction(isLogin)
 			ClassicUI.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 		end
 	else
-		ClassicUI:MF_PLAYER_ENTERING_WORLD()
+		CUI_PCallBlock("MainFunction → MF_PLAYER_ENTERING_WORLD (не-логин)", ClassicUI.MF_PLAYER_ENTERING_WORLD, ClassicUI)
 	end
 
 end
