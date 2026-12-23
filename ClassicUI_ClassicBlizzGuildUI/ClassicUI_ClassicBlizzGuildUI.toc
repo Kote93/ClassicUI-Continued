@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120200
 ## Title: ClassicUI [|cffeda55fClassicBlizzGuildUI|r]
 ## Author: millanzarreta
 ## Version: 3.0.3
